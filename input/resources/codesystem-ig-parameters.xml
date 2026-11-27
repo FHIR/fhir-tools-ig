@@ -365,6 +365,24 @@
   </concept>
 
   <concept>
+    <code value="path-image-source"/>
+    <display value="path-image-source"/>
+    <definition value="A relative path to a folder of diagram sources that the IG publisher renders to SVG images, which pages can then include as `{% include [name].svg %}` (sub-folders are included too). The kind of source is decided by the file extension: for now, only PlantUML (`.plantuml`, `.puml`). Each image is named for the name on the `@startuml` line if there is one, otherwise for the source file (with `_001`, `_002` etc. for second and later images from the same file). A diagram can `!include` other files in the image source folders, and PlantUML's standard library (`!include &lt;...&gt;`), but nothing else - no other local files, and nothing from the web. The layout is always PlantUML's own (not Graphviz). The base templates set this to input/images-source and template/images-source"/>
+    <property>
+      <code value="repeats"/>
+      <valueBoolean value="true"/>
+    </property>
+    <property>
+      <code value="string-format"/>
+      <valueString value="relative-path"/>
+    </property>
+    <property>
+      <code value="missing"/>
+      <valueString value="no diagram sources are rendered"/>
+    </property>
+  </concept>
+
+  <concept>
     <code value="path-temp"/>
     <display value="path-temp"/>
     <definition value="The relative path to use for jekyll processing."/>
@@ -2077,6 +2095,24 @@
     <property>
       <code value="missing"/>
       <valueString value="the accessibility checks are not run"/>
+    </property>
+  </concept>
+
+  <concept>
+    <code value="instance-hyperlinks"/>
+    <display value="instance-hyperlinks"/>
+    <definition value="Indicates whether the HTML renderings of instances in JSON, XML and RDF (Turtle) have hyperlinks - from element names and types to their definitions, and from references to the resources they refer to. Turning this off can reduce the size of the implementation guide considerably. Possible values:&#10;&#10;* `yes`: all instances have hyperlinks (default)&#10;* `no`: no instances have hyperlinks&#10;* `examples-only`: only the instances that the ImplementationGuide marks as examples have hyperlinks"/>
+    <property>
+      <code value="repeats"/>
+      <valueBoolean value="false"/>
+    </property>
+    <property>
+      <code value="string-format"/>
+      <valueString value="code"/>
+    </property>
+    <property>
+      <code value="missing"/>
+      <valueString value="default behaviour is 'yes': all instances have hyperlinks"/>
     </property>
   </concept>
 
