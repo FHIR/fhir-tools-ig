@@ -2,7 +2,23 @@ This page records what changed in each release of this implementation guide. Rel
 
 Every published version remains available at `http://hl7.org/fhir/tools/[version]`, and the full publication record — including technical corrections — is in the [publication history](http://hl7.org/fhir/tools/history.html).
 
-### 1.3.0
+### 1.3.1 (2026-12-01)
+
+**New extensions**
+
+* [mapping-reference](StructureDefinition-mapping-reference.html) — on `StructureDefinition.mapping`, a web page that describes the target of the mapping. `mapping.uri` identifies the target, and is often a logical URI that doesn't resolve; renderers link to this URL instead
+
+**New IG parameters**
+
+* `path-image-source` — a folder of diagram sources (PlantUML: `.plantuml`, `.puml`) that the IG publisher renders to SVG for pages to include. The base template declares `input/images-source` and `template/images-source`, replacing the template's own PlantUML step
+* `instance-hyperlinks` — whether the HTML renderings of instances in JSON, XML and RDF have hyperlinks to the definitions of their elements and types (and to referenced resources): `yes` (the default), `no`, or `examples-only`. Turning them off can reduce the size of the implementation guide considerably
+
+**Other**
+
+* Revise terminology-caching page to deal with caches that grow too large, or when single requests are too large 
+
+
+### 1.3.0 (2026-10-06)
 
 The theme of this release is support for the reworked snapshot generation: two new extensions that record what the snapshot generator has done to an element, so that validators and renderers can act on it. It also adds IG parameters for multi-FHIR-version packages, the new artifacts page and accessibility checking, and corrects a code in the CDS Hooks indicator code system.
 
@@ -11,7 +27,6 @@ The theme of this release is support for the reworked snapshot generation: two n
 * [type-profile-constraints](StructureDefinition-type-profile-constraints.html) — on a type profile in a snapshot element, records whether the constraints on the root of the profile (cardinality, value ranges, fixed and pattern values, invariants, bindings, mappings, must-support and must-have-value) have been merged into the element `full`y, `partial`ly or not at all (`none`), so a validator knows whether it still needs to check the root of the type profile. The codes are defined in the new [type-profile-constraints](CodeSystem-type-profile-constraints.html) code system
 * [implied-type-slice](StructureDefinition-implied-type-slice.html) — marks a type slice the snapshot generator added so that a type slicing, which is always closed, still allows the types no other slice covers. The slice adds no constraints; renderers leave it out, and when a profile is derived from this one the slice is regenerated rather than inherited
 * [inner-resource-profile](StructureDefinition-inner-resource-profile.html) — on `ImplementationGuide.definition.resource`, asserts that an element within the resource (e.g. a Bundle entry or a contained resource), identified by a FHIRPath, is valid against a given profile, so that tooling can test the parts of an example without a profile on the root resource or a `meta.profile` in the instance ([FHIR-43405](https://jira.hl7.org/browse/FHIR-43405))
-* [mapping-reference](StructureDefinition-mapping-reference.html) — on `StructureDefinition.mapping`, a web page that describes the target of the mapping. `mapping.uri` identifies the target, and is often a logical URI that doesn't resolve; renderers link to this URL instead
 
 **New IG parameters**
 
@@ -20,8 +35,6 @@ New codes in [ig-parameters](CodeSystem-ig-parameters.html):
 * `[r4|r4b|r5|r6]-inclusion` — when generating the package for a specific FHIR version in a multi-FHIR-version IG, include this resource, and leave it out of the packages for all other versions. The counterpart of the existing `-exclusion` parameters
 * `old-artifacts` — whether the artifacts page uses the old static layout (`true`) or the new dynamic filtered view (`false`, the default)
 * `accessibility-checks` — turns on the HTML checks for the accessibility problems that can be found in the generated markup (warnings with ids starting `HTML_A11Y_`): images without alternative text, unlabelled form controls, links with no meaningful text, click handlers a keyboard cannot reach, dangling aria references, untitled frames and pages, and so on. These are based on the parts of the Section 508 / WCAG checklist that can be tested without a browser. Off by default; when on, local builds also get an accessibility check panel on each page that runs a fuller in-browser check, including colour contrast
-* `path-image-source` — a folder of diagram sources (PlantUML: `.plantuml`, `.puml`) that the IG publisher renders to SVG for pages to include. The base template declares `input/images-source` and `template/images-source`, replacing the template's own PlantUML step
-* `instance-hyperlinks` — whether the HTML renderings of instances in JSON, XML and RDF have hyperlinks to the definitions of their elements and types (and to referenced resources): `yes` (the default), `no`, or `examples-only`. Turning them off can reduce the size of the implementation guide considerably
 
 **Changed content**
 
