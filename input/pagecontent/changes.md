@@ -2,6 +2,12 @@ This page records what changed in each release of this implementation guide. Rel
 
 Every published version remains available at `http://hl7.org/fhir/tools/[version]`, and the full publication record — including technical corrections — is in the [publication history](http://hl7.org/fhir/tools/history.html).
 
+### 1.3.2 (2026-MM-DD)
+
+**Other**
+
+* Add `mode=list` to the [$cache-control](OperationDefinition-cache-control.html) operation, so that a client can ask what its cache holds when it can't be sure which of its requests arrived (see [Asking what a cache holds](terminology-caching.html#asking-what-a-cache-holds))
+
 ### 1.3.1 (2026-12-01)
 
 **New extensions**
@@ -16,7 +22,6 @@ Every published version remains available at `http://hl7.org/fhir/tools/[version
 **Other**
 
 * Revise terminology-caching page to deal with caches that grow too large, or when single requests are too large 
-
 
 ### 1.3.0 (2026-10-06)
 

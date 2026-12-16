@@ -997,6 +997,24 @@
   </concept>
 
   <concept>
+    <code value="fhirpath-types-case-insensitive"/>
+    <display value="fhirpath-types-case-insensitive"/>
+    <definition value="If true, type names in the FHIRPath is, as and ofType (operators and functions) match FHIR types whatever their case: String and FHIR.sTRING are both FHIR.string, and String doesn't fall through to System.String. This is strongly discouraged: FHIRPath type names are case sensitive, and other FHIRPath engines won't do this, so invariants that depend on it won't work elsewhere. Fix the type names instead (FHIR.string, or System.String for a System value). It has no other effect on FHIRPath"/>
+    <property>
+      <code value="repeats"/>
+      <valueBoolean value="false"/>
+    </property>
+    <property>
+      <code value="string-format"/>
+      <valueString value="true|false"/>
+    </property>
+    <property>
+      <code value="missing"/>
+      <valueString value="false"/>
+    </property>
+  </concept>
+
+  <concept>
     <code value="usage-stats-opt-out"/>
     <display value="usage-stats-opt-out"/>
     <definition value="If true, usage stats (information about extensions, value sets, and invariants being used) is not sent to fhir.org (see e.g. ```http://clinfhir.com/igAnalysis.html```)."/>
@@ -2541,6 +2559,24 @@
     <property>
       <code value="missing"/>
       <valueString value="R5 and before"/>
+    </property>
+  </concept>
+
+  <concept>
+    <code value="signatures-agent-who"/>
+    <display value="Signature Agent Who"/>
+    <definition value="Who the IG publisher says signed a Bundle it signs: Signature.who, and for the R6 method, the who of the signing Provenance's agent (the first agent, or a new one if there is none), which Signature.who must agree with. If true, or the parameter is missing, the who is an identifier derived from the signing certificate's subject. If false, the who is left as the IG has it. Any other value is used as the who: a reference if it looks like one (Type/id, a URL or a URN), otherwise a display"/>
+    <property>
+      <code value="repeats"/>
+      <valueBoolean value="false"/>
+    </property>
+    <property>
+      <code value="string-format"/>
+      <valueString value="true | false | a reference | a display"/>
+    </property>
+    <property>
+      <code value="missing"/>
+      <valueString value="true: derived from the certificate"/>
     </property>
   </concept>
 

@@ -16,7 +16,7 @@ The protocol is explicit and server-driven:
 
 3. **End.** When the client is finished (for example, at the end of a build), it calls `$cache-control` with `mode=end`, sending the cache-id in the `X-Cache-Id` header. The server releases the cache. If the client does not call `end` (for example, because it crashed), the server releases the cache on an idle timeout instead.
 
-A fourth mode, [`check`](#keeping-a-cache-alive), lets a client ask whether its cache is still there &mdash; and keeps it there.
+A fourth mode, [`check`](#keeping-a-cache-alive), lets a client ask whether its cache is still there &mdash; and keeps it there. A fifth, [`list`](#asking-what-a-cache-holds), lets a client ask what its cache holds.
 
 The cache-id is carried as an HTTP header, rather than as an operation parameter, so that it is transport metadata rather than terminological content: it can be acted on by proxies and load balancers, and read by the server before the request body is parsed.
 
@@ -50,6 +50,56 @@ The complication is that **a client can still depend on a cache it has not used 
 A check for a cache the server does not have is **not** an error: it returns HTTP `200` with `valid = false`, unlike a `$validate-code` or `$expand` request carrying the same cache-id, which fails with `404`. The distinction matters for the client. A client polling its cache needs to tell "the server is up, and says my cache is gone" from "I could not reach the server" &mdash; the first means start a new cache, the second means try again later &mdash; and collapsing both into a failed request loses exactly that. This also matches `mode=end`, which likewise tolerates a cache-id the server does not have.
 
 Servers should make the diagnostics in the `outcome` say **which** fate the cache met &mdash; never issued by this server, released by the client, or timed out after a period of not being used &mdash; because those point at very different problems. A cache-id the server never issued suggests the client is talking to a different server or instance than the one that issued it, or that the server has restarted. A cache the client released suggests something in the client tore down a cache another part of it was still using. Only the third is a timeout, and only the third is fixed by checking more often. A server that cannot distinguish these should say so rather than guess.
+
+### Asking what a cache holds
+
+A client that uses an unsealed cache keeps its own record of what the cache holds, so that it knows which resources it can refer to by `url` and which it still has to send. It builds that record from what it has sent: a resource is in the cache once the request that carried it has been answered.
+
+That record is only as good as the client's knowledge of which of its requests arrived, and there are cases where the client does not know:
+
+* **A request that got no answer.** A request that carried a resource timed out, or its connection was dropped. The server may have received the whole request and added the resource to the cache before the client gave up, or it may never have seen it. The client cannot tell which.
+* **Requests on more than one thread.** A request that refers to a resource by `url` can reach the server before the request that carries the resource, if the two are sent at the same time (see [Sealed and unsealed caches](#sealed-and-unsealed-caches)). A client that makes requests from several threads has to be sure that a resource has arrived before any thread refers to it.
+* **A record that was lost or is in doubt.** The client restarted part of itself, or shares a cache between components that each kept their own record.
+
+In each case the client has a choice between two guesses, and both can be wrong. If it assumes the resource arrived and refers to it by `url`, and it did not arrive, the request fails &mdash; or worse, is answered using some other definition of that `url` that the server has of its own. If it assumes the resource did not arrive and sends it again, it pays for the upload a second time, which for a large code system is tens of megabytes, and a server may refuse a large resource that it already holds (see [Re-sending the same resource](#re-sending-the-same-resource)).
+
+`mode=list` replaces the guess with the server's answer. The client sends the cache-id in the `X-Cache-Id` header, and the server reports what the cache holds:
+
+* `valid = true`, `sealed`, and the number of resources the cache holds (`resource-count`), as for [`mode=check`](#keeping-a-cache-alive);
+* a `resource` parameter for each resource in the cache, with two parts: `type`, the resource type (`CodeSystem`, `ValueSet`, `ConceptMap`), and `url`, the canonical url of the resource, with its version appended (`url|version`) when the resource has a version. A resource is identified in the cache by its type, url and version together, so the same `url|version` can be listed for two different types.
+
+For example, a cache that holds one code system and one value set:
+
+```json
+{
+  "resourceType": "Parameters",
+  "parameter": [
+    { "name": "cache-id", "valueId": "0b0c1a52-5c0e-4e11-9a3f-1d3d2a6c7e10" },
+    { "name": "valid", "valueBoolean": true },
+    { "name": "sealed", "valueBoolean": false },
+    { "name": "resource-count", "valueUnsignedInt": 2 },
+    { "name": "resource", "part": [
+      { "name": "type", "valueCode": "CodeSystem" },
+      { "name": "url", "valueCanonical": "http://example.org/fhir/CodeSystem/colors|1.0.0" }
+    ] },
+    { "name": "resource", "part": [
+      { "name": "type", "valueCode": "ValueSet" },
+      { "name": "url", "valueCanonical": "http://example.org/fhir/ValueSet/colors|1.0.0" }
+    ] }
+  ]
+}
+```
+
+The rules that apply to `mode=check` apply here too:
+
+* **Listing counts as use.** It resets the idle timer of the cache.
+* **A cache the server does not have is not an error.** The response is HTTP `200` with `valid = false` and an `outcome` that carries the `cache-id-unknown` issue, and no `resource` parameters. The client's record is then wrong in a different way: the cache is gone, and the client should start a new one.
+
+**The list is what the cache holds at the moment the server handles the request.** A resource carried by a request that the server has not finished receiving is not in it yet. A client should therefore ask only when it has no request in flight that adds to the cache: it waits for its own outstanding requests to be answered or to fail, and then asks. A client that makes requests from several threads has to arrange this for itself, for example by letting only one thread at a time send a request that adds to the cache, and holding its other requests to that server until that request has finished.
+
+The list says which resources the cache holds, by type, url and version. It does not say what is in them. A client must not send two different resources with the same url and version (see [Re-sending the same resource](#re-sending-the-same-resource)), so within one client's cache the url and version are enough to identify the content.
+
+A server that supports `$cache-control` but not `mode=list` rejects it as an unknown mode (HTTP `400`). A client that gets that answer has to fall back on one of the two guesses above, or start a new cache.
 
 ### Sealed and unsealed caches
 
@@ -123,7 +173,7 @@ Caching amplifies this in two ways. First, a resolution made once against the ca
 
 * The cache holds resource **definitions**, not expansions. A value set sent with an inline `expansion` has that expansion cached as supplied.
 * Caches are scoped to the endpoint (and FHIR version) they were started on; a cache-id from one endpoint is not valid on another.
-* A request that carries an unknown cache-id (in the `X-Cache-Id` header) on `$validate-code`, `$expand`, or any other operation fails with HTTP `404` and the `cache-id-unknown` issue described above. By contrast, `mode=end` for a cache the server does not have is deliberately **not** an error: it returns `200`, because the client's intent &mdash; that the cache be gone &mdash; is already satisfied. Nor is `mode=check`, for the reasons given [above](#keeping-a-cache-alive).
+* A request that carries an unknown cache-id (in the `X-Cache-Id` header) on `$validate-code`, `$expand`, or any other operation fails with HTTP `404` and the `cache-id-unknown` issue described above. By contrast, `mode=end` for a cache the server does not have is deliberately **not** an error: it returns `200`, because the client's intent &mdash; that the cache be gone &mdash; is already satisfied. Nor is `mode=check`, for the reasons given [above](#keeping-a-cache-alive), nor [`mode=list`](#asking-what-a-cache-holds).
 * A server that applies an idle timeout should record why each cache-id it has retired went away, so that when a request later arrives carrying that id, it can say which of these things happened (released by the client, timed out, or [dropped because it grew too large](#when-the-server-drops-a-cache-that-grew-too-large)) rather than listing the possibilities. The wrong diagnosis here is expensive: an expiry and a cache the client released look identical on the wire, but one is fixed by checking more often and the other by fixing the client's lifecycle. A bounded, insertion-ordered record of the most recently retired cache-ids is enough; an id old enough to have fallen off the end reports as never issued, which is the honest answer once the server no longer knows.
 
 See the [$cache-control OperationDefinition](OperationDefinition-cache-control.html) for the formal operation definition, and the [Terminology Issue Type code system](CodeSystem-tx-issue-type.html) for `cache-id-unknown` and the other terminology issue codes.
