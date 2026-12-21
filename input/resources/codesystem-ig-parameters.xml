@@ -2188,6 +2188,23 @@
     </property>
   </concept>  
   <concept>
+    <code value="suppress-draft-warnings-for-package"/>
+    <display value="Suppress draft warnings for a package"/>
+    <definition value="When validating for publication, the IG publisher reports content that depends on a draft resource (e.g. an active profile that uses a draft extension or profile, or a draft value set or code system). When the draft resource comes from a package the IG depends on, there's often nothing the editor can do about it. This parameter names a package whose draft resources aren't reported as draft. The value is a package id, optionally with #version (e.g. hl7.fhir.r5.core or hl7.fhir.r5.core#5.0.0); when a version is given, it must match the version of the package exactly. Only draft is suppressed: resources that are deprecated, withdrawn, retired or experimental are still reported. Resources that don't come from a package (e.g. the IG's own resources) are always reported"/>
+    <property>
+      <code value="repeats"/>
+      <valueBoolean value="true"/>
+    </property>
+    <property>
+      <code value="string-format"/>
+      <valueString value="string"/>
+    </property>
+    <property>
+      <code value="missing"/>
+      <valueString value="draft resources are reported, whichever package they come from"/>
+    </property>
+  </concept>  
+  <concept>
     <code value="wantGen-json"/>
     <display value="Want to generate JSON"/>
     <definition value="Allows overriding to prohibit generating JSON files"/>
