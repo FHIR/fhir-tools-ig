@@ -7,6 +7,7 @@ Every published version remains available at `http://hl7.org/fhir/tools/[version
 **Other**
 
 * Add `mode=list` to the [$cache-control](OperationDefinition-cache-control.html) operation, so that a client can ask what its cache holds when it can't be sure which of its requests arrived (see [Asking what a cache holds](terminology-caching.html#asking-what-a-cache-holds))
+* Add the `X-Cache-Added` response header to the terminology caching protocol: every answer to a request with a cache-id says whether the request added the resources it supplied to the cache, so that a client doesn't have to work it out from the status (see [Knowing what a request added](terminology-caching.html#knowing-what-a-request-added))
 
 ### 1.3.1 (2026-12-01)
 

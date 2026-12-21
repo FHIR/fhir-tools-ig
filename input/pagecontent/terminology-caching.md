@@ -18,7 +18,7 @@ The protocol is explicit and server-driven:
 
 A fourth mode, [`check`](#keeping-a-cache-alive), lets a client ask whether its cache is still there &mdash; and keeps it there. A fifth, [`list`](#asking-what-a-cache-holds), lets a client ask what its cache holds.
 
-The cache-id is carried as an HTTP header, rather than as an operation parameter, so that it is transport metadata rather than terminological content: it can be acted on by proxies and load balancers, and read by the server before the request body is parsed.
+The cache-id is carried as an HTTP header, rather than as an operation parameter, so that it is transport metadata rather than terminological content: it can be acted on by proxies and load balancers, and read by the server before the request body is parsed. For the same reason, the server reports whether a request added resources to the cache in a response header, [`X-Cache-Added`](#knowing-what-a-request-added).
 
 ### Why the server issues the cache-id
 
@@ -51,13 +51,37 @@ A check for a cache the server does not have is **not** an error: it returns HTT
 
 Servers should make the diagnostics in the `outcome` say **which** fate the cache met &mdash; never issued by this server, released by the client, or timed out after a period of not being used &mdash; because those point at very different problems. A cache-id the server never issued suggests the client is talking to a different server or instance than the one that issued it, or that the server has restarted. A cache the client released suggests something in the client tore down a cache another part of it was still using. Only the third is a timeout, and only the third is fixed by checking more often. A server that cannot distinguish these should say so rather than guess.
 
+### Knowing what a request added
+
+A client that uses an unsealed cache has to know, for each request that supplied resources, whether the server added them to the cache: if it did, the client refers to them by `url` from then on; if it did not, the client has to send them again. The HTTP status of the answer does not tell it:
+
+* a request can be refused without anything being added: a `422` because the request is [too big for any cache](#when-a-request-is-too-big-for-any-cache), or because it [sent a large resource again](#re-sending-the-same-resource); a `404` because the cache is gone; or a `4xx` from a proxy that never passed the request on;
+* a request can fail after its resources were added: the server adds them before it performs the operation, so an `$expand` of a value set that cannot be expanded fails with a `4xx` or `5xx`, but the resources it carried are in the cache.
+
+So the server says, in the **`X-Cache-Added` HTTP response header**, on every answer to a request that carries an `X-Cache-Id` header, whatever its status:
+
+* **`X-Cache-Added: true`.** The request supplied resources (as `tx-resource`, or as the primary `valueSet`/`codeSystem`), and the cache now holds all of them: those it added, and those it already held with the same type, `url` and `version`. This holds whether the operation then succeeded or not.
+* **`X-Cache-Added: false`.** The request added nothing to the cache: it supplied no resources, or the cache is [sealed](#sealed-and-unsealed-caches), or the server refused the request, or the cache is gone. What the cache held before the request it still holds, unless the cache is gone.
+
+A server adds the resources of one request all together or not at all, so there is no answer in which some were added and others were not. This includes a [batch](#batch-processing): the answer to the batch carries one `X-Cache-Added`, for the resources of the whole batch.
+
+A client updates its record of what the cache holds from this header, and from nothing else:
+
+* `true`: every resource the request supplied is in the cache;
+* `false`: none of the resources the request supplied was added by it;
+* no header: the answer did not come from a server that supports this header. It came from a server that predates it, or from something between the client and the server, such as a proxy or load balancer reporting that the server failed or did not answer in time. The client does not know whether the resources were added, and treats the request as [one that got no answer](#asking-what-a-cache-holds).
+
+A server sends `X-Cache-Added` on every answer to a request with `X-Cache-Id`, including those it makes before it reads the request body, such as the `404` for a cache it does not have. Something in front of the server that answers a request itself, without passing it on (a load balancer that is too busy, or is stopping), may send `X-Cache-Added: false`, because nothing was added. One that passed the request on and does not know what happened to it (the server failed, or did not answer in time) must not send the header.
+
+`$cache-control` with `mode=start` carries no `X-Cache-Id`, and needs no `X-Cache-Added`: a `start` either creates the cache with all the resources it front-loads, or is refused and creates no cache.
+
 ### Asking what a cache holds
 
-A client that uses an unsealed cache keeps its own record of what the cache holds, so that it knows which resources it can refer to by `url` and which it still has to send. It builds that record from what it has sent: a resource is in the cache once the request that carried it has been answered.
+A client that uses an unsealed cache keeps its own record of what the cache holds, so that it knows which resources it can refer to by `url` and which it still has to send. It builds that record from the answers to its requests, as [`X-Cache-Added`](#knowing-what-a-request-added) reports them.
 
-That record is only as good as the client's knowledge of which of its requests arrived, and there are cases where the client does not know:
+That record is only as good as the client's knowledge of what happened to each of its requests, and there are cases where the client does not know:
 
-* **A request that got no answer.** A request that carried a resource timed out, or its connection was dropped. The server may have received the whole request and added the resource to the cache before the client gave up, or it may never have seen it. The client cannot tell which.
+* **A request that got no answer from the server.** A request that carried a resource timed out, or its connection was dropped, or the answer came from something between the client and the server (a proxy reporting that the server failed or took too long) and has no `X-Cache-Added` header. The server may have received the whole request and added the resource to the cache, or it may never have seen it. The client cannot tell which.
 * **Requests on more than one thread.** A request that refers to a resource by `url` can reach the server before the request that carries the resource, if the two are sent at the same time (see [Sealed and unsealed caches](#sealed-and-unsealed-caches)). A client that makes requests from several threads has to be sure that a resource has arrived before any thread refers to it.
 * **A record that was lost or is in doubt.** The client restarted part of itself, or shares a cache between components that each kept their own record.
 
@@ -154,6 +178,8 @@ Some servers accept a **batch** of operations in a single call (for example, a b
 * **All supplied resources are populated before any entry is evaluated.** Every resource supplied anywhere in the batch &mdash; whether as a `tx-resource` or as an entry's primary `valueSet`/`codeSystem` &mdash; is added to the cache *first*, before any of the batch's actual validations (or expansions) are processed. This means an entry may refer &mdash; by `url` &mdash; to a resource that was supplied inline by a *different* entry, regardless of the order in which the two entries appear in the batch. A batch is therefore order-independent with respect to the resources it carries: the client does not have to arrange for a resource to be defined by an earlier entry than the one that uses it.
 
 * **Resources are populated regardless of per-entry outcome.** A resource supplied by the batch &mdash; again, whether as a `tx-resource` or as a primary `valueSet`/`codeSystem` &mdash; is added to the cache even if the entry that carried it, or any other entry, is not processed successfully. Population of the cache is independent of the success or failure of the individual entries: a failing validation does not "roll back" the resources that entry (or the batch) contributed.
+
+* **One `X-Cache-Added` for the batch.** Because the batch's effect on the cache is all-or-nothing, the answer to the batch carries one [`X-Cache-Added`](#knowing-what-a-request-added) header, which says whether the resources of the whole batch were added.
 
 This batch front-loading is only relevant for **unsealed** caches, because it works by growing the cache: the resources one entry supplies become available to the others precisely because they are added to the shared cache. A sealed cache does not grow, so there is nothing to front-load and no cross-entry sharing &mdash; each entry's resources are used only for that entry, exactly as for any other request against a sealed cache.
 
